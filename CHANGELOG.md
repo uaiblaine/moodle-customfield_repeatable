@@ -29,6 +29,9 @@ and user-field shapes of that review do not apply.
 - README: *Privacy* becomes *Data stored* (where the value lives, what `customfield_repeatable_set`
   keeps, what rewrites and removes its rows, what a data request exports and a deletion does), and
   *Settings* and *Translations* sections are added.
+- Release zips and GitHub downloads now carry `lang/pt_br`, with every other language in the
+  repository: many sites install straight from GitHub. The package for the Moodle plugins
+  directory stays English-only and is built apart.
 
 ## [v5.1-r1] - 2026-10-14
 
