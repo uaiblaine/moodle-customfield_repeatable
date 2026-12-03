@@ -1,0 +1,42 @@
+# CAMP listing (camp-registry.org): read with its screenshots from git at each `v*` tag.
+# Validate with `mdl camp lint`; the screenshots block is rewritten by `mdl shots` from
+# docs/screenshots/shots.json. Template: moodle-dev/templates/camp/listing.yml.
+name: Repeatable sets (custom field)
+summary: A custom field type holding repeatable sets of typed columns, such as several contacts or sessions, on courses, cohorts and groups.
+description: |
+  A course can have several contacts, several accreditations, several languages of instruction:
+  each is a set, and each set has the same columns. An administrator defines the columns once, in
+  the field's settings; teachers then add, edit and remove sets on the course settings form. It
+  works in every area that has custom fields: courses, cohorts, groups and groupings.
+
+  - **Typed columns**: a column is free text, a code from a dictionary of `local_dictionaries`
+    (codes only, or any code with suggestions), or a masked value checked by `customfield_pattern`.
+  - **A compact summary** in course listings, core's Report Builder custom field column and web
+    services: one line per set, the title value then the other summary values in brackets.
+  - **Report Builder sources** with one row per set for courses, cohorts, and groups with their
+    groupings, each with a column and a filter per column of the field.
+
+  Requires Moodle 5.2 and PHP 8.3 or later, and `local_repeatable` (the repeatable-sets engine,
+  its `MOODLE_502_STABLE` branch). Optional: `local_dictionaries` and `customfield_pattern`.
+  Other Moodle versions have their own branches. The Report Builder sources need PostgreSQL or
+  MySQL/MariaDB.
+
+  Data stored: core keeps each value in `customfield_data` as one JSON object, handled by core's
+  custom field privacy API. The plugin's only table, `customfield_repeatable_set`, holds a copy
+  of each set for Report Builder (the value record, field, instance, set number, the values as
+  JSON, creation and change times) and no user id; it is removed with the value or the field and
+  rebuilt by a daily task. No capabilities and no site settings: who sees and edits a field
+  follows the custom field area's own visibility and locked settings. No external service.
+labels:
+  - fully-free
+links:
+  docs: https://github.com/uaiblaine/moodle-customfield_repeatable#readme
+  issues: https://github.com/uaiblaine/moodle-customfield_repeatable/issues
+  changelog: https://github.com/uaiblaine/moodle-customfield_repeatable/blob/main/CHANGELOG.md
+screenshots:
+  - path: docs/screenshots/camp/01-course-form.png
+    caption: "The course settings form with repeatable sets: instructors, each with a name, a role and a contact"
+  - path: docs/screenshots/camp/02-field-settings.png
+    caption: "The field's configuration: the columns an administrator defines once for every set"
+  - path: docs/screenshots/camp/03-sets-report.png
+    caption: "A custom report with one row per set, built on the course repeatable sets source"
