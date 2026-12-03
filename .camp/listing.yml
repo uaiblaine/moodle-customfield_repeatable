@@ -16,7 +16,7 @@ description: |
   - **Report Builder sources** with one row per set for courses, cohorts, and groups with their
     groupings, each with a column and a filter per column of the field.
 
-  Requires Moodle 4.5 and PHP 8.3 or later, and `local_repeatable` (the repeatable-sets engine,
+  Requires Moodle 4.5 and PHP 8.1 or later, and `local_repeatable` (the repeatable-sets engine,
   its `MOODLE_405_STABLE` branch). Optional: `local_dictionaries` and `customfield_pattern`.
   Other Moodle versions have their own branches. The Report Builder sources need PostgreSQL or
   MySQL/MariaDB.
