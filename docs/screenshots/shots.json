@@ -1,0 +1,55 @@
+[
+  {
+    "name": "course-form",
+    "user": "admin",
+    "theme": "boost",
+    "url": "/course/edit.php?id=185",
+    "caption": "The course settings form with repeatable sets: instructors, each with a name, a role and a contact",
+    "camp": true,
+    "viewport": "1440x1440",
+    "actions": [
+      {
+        "click": ".collapseexpand"
+      },
+      {
+        "wait": 1200
+      }
+    ],
+    "clip": "#id_category_20",
+    "pad": 24
+  },
+  {
+    "name": "field-settings",
+    "user": "admin",
+    "theme": "boost",
+    "url": "/course/customfield.php",
+    "caption": "The field's configuration: the columns an administrator defines once for every set",
+    "camp": true,
+    "actions": [
+      {
+        "click": "[data-field-id=\"121\"] .dropdown-toggle"
+      },
+      {
+        "wait": 500
+      },
+      {
+        "click": "[data-field-id=\"121\"] [data-role=\"editfield\"]"
+      },
+      {
+        "wait-for": ".modal.show .modal-body form"
+      },
+      {
+        "wait": 1500
+      }
+    ],
+    "viewport": "1440x1400"
+  },
+  {
+    "name": "sets-report",
+    "user": "admin",
+    "theme": "boost",
+    "url": "/reportbuilder/view.php?id=28",
+    "caption": "A custom report with one row per set, built on the course repeatable sets source",
+    "camp": true
+  }
+]
