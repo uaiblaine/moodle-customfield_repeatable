@@ -13,6 +13,7 @@
 /.claude              export-ignore
 /.DS_Store            export-ignore
 /.gitattributes       export-ignore
+/.camp                export-ignore
 /.github              export-ignore
 /.gitignore           export-ignore
 /.mdlshield           export-ignore
