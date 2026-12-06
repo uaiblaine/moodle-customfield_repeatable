@@ -40,13 +40,13 @@ jobs:
   # Moodle version, so a contract change in either repo turns the other's CI red.
   # customfield_pattern (Moodle 5.1 and later) comes from its branch for the same version. Both are soft
   # dependencies, installed so the tests that need them run.
-  ci-502:
-    name: Moodle 5.02
+  ci-503:
+    name: Moodle 5.03
     uses: uaiblaine/moodle-workflows/.github/workflows/moodle-plugin-ci.yml@main
     with:
       runner: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || '' }}
-      moodle-core-branch: MOODLE_502_STABLE
+      moodle-core-branch: MOODLE_503_STABLE
       plugin-dependencies: |
-        uaiblaine/moodle-local_repeatable,MOODLE_502_STABLE
-        uaiblaine/moodle-local_dictionaries,MOODLE_502_STABLE
-        uaiblaine/moodle-customfield_pattern,MOODLE_502_STABLE
+        uaiblaine/moodle-local_repeatable,MOODLE_503_STABLE
+        uaiblaine/moodle-local_dictionaries,MOODLE_503_STABLE
+        uaiblaine/moodle-customfield_pattern,MOODLE_503_STABLE
