@@ -4,9 +4,9 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [v5.2-r2] - Unreleased
+## [v5.3-r2] - Unreleased
 
-Version `2026042003`, release `v5.2-r2`: the plugins directory's submission guidelines, applied after
+Version `2026100501`, release `v5.3-r2`: the plugins directory's submission guidelines, applied after
 a directory review of a sibling plugin found four defects no CI gate read. No code path of the plugin
 changed: it stamps no core row with its component and shows no native user field, so the privacy
 and user-field shapes of that review do not apply.
@@ -33,11 +33,11 @@ and user-field shapes of that review do not apply.
   repository: many sites install straight from GitHub. The package for the Moodle plugins
   directory stays English-only and is built apart.
 
-## [v5.2-r1] - 2026-10-14
+## [v5.3-r1] - 2026-10-14
 
-Moodle 5.2 branch (`MOODLE_502_STABLE`): version `2026042002`, release `v5.2-r1`, `MATURITY_STABLE`,
-`$plugin->supported = [502, 502]`, requires `local_repeatable` 2026042004, CI against core
-`MOODLE_502_STABLE`.
+Moodle 5.3 branch (`MOODLE_503_STABLE`): version `2026100500`, release `v5.3-r1`, `MATURITY_STABLE`,
+`$plugin->supported = [503, 503]`, requires `local_repeatable` 2026100500, CI against core
+`MOODLE_503_STABLE`.
 
 First release on the one-branch-per-Moodle-version layout and the first `MATURITY_STABLE` one:
 `MOODLE_405_STABLE` (`v4.5-r1`), `MOODLE_501_STABLE` (`v5.1-r1`), `MOODLE_502_STABLE` (`v5.2-r1`,
