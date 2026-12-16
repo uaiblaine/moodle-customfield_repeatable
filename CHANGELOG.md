@@ -6,10 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [v5.3-r2] - Unreleased
 
-Version `2026100501`, release `v5.3-r2`: the plugins directory's submission guidelines, applied after
-a directory review of a sibling plugin found four defects no CI gate read. No code path of the plugin
-changed: it stamps no core row with its component and shows no native user field, so the privacy
-and user-field shapes of that review do not apply.
+Version `2026100502`, release `v5.3-r2`. Version `2026100501` applied the plugins directory's submission
+guidelines, after a directory review of a sibling plugin found four defects no CI gate read, and changed
+no code path of the plugin: it stamps no core row with its component and shows no native user field, so
+the privacy and user-field shapes of that review do not apply.
+
+### Fixed
+
+- Entity titles in Report Builder carry a field name as plain text: HTML tags are left out, and the few characters
+  that markup or template syntax gives a meaning to are shown as look-alikes (a straight double quote as a
+  typographic one, for example). Stored field names are unchanged. No database changes (version `2026100502`).
 
 ### Added
 

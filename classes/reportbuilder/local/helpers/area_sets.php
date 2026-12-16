@@ -120,10 +120,13 @@ final class area_sets {
         foreach (self::fields($handler) as $fieldid => $field) {
             $entity = new repeatable_set($field, $handler);
             $entity->set_entity_name($entityprefix . $field->get('shortname'));
-            // Core renders entity titles itself, as it does a custom field's: plain spelling in.
-            $entity->set_entity_title(
-                new lang_string($titlestring, 'customfield_repeatable', $field->get_formatted_name(false))
-            );
+            // Core renders entity titles itself, as it does a custom field's: plain text in.
+            $formatted = $field->get_formatted_name(false);
+            if (!\core\di::get(\core\formatting::class)->get_striptags()) {
+                $formatted = html_entity_decode(strip_tags($formatted), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            }
+            $title = self::as_report_title($formatted);
+            $entity->set_entity_title(new lang_string($titlestring, 'customfield_repeatable', $title));
 
             $setalias = $entity->get_table_alias(source::TABLE);
             $dataalias = database::generate_alias();
@@ -143,5 +146,26 @@ final class area_sets {
             $entities[] = $entity;
         }
         return $entities;
+    }
+
+    /**
+     * Reduce text to what reads the same wherever an entity title is shown.
+     *
+     * A title is plain text to its consumers, and there is no single escaped spelling that suits all of
+     * them, so the few sequences that markup or template syntax gives a meaning to are replaced by
+     * look-alikes. Ignorable characters go first, since removing them can join such a sequence; tags have
+     * already been removed when the field name was formatted.
+     *
+     * @param string $text
+     * @return string
+     */
+    private static function as_report_title(string $text): string {
+        $text = preg_replace('/[\p{Cc}\x{FFFE}\x{FFFF}]/u', '', fix_utf8($text)) ?? '';
+        $text = str_replace(['"', '<'], ["\u{201D}", "\u{FF1C}"], $text);
+        return preg_replace(
+            ['/&(?=#|[A-Za-z][A-Za-z0-9]*;|lt|gt|quot|amp|LT|GT|QUOT|AMP)/', '/\[(?=\[)/', '/\{(?=\{)/'],
+            ["\u{FF06}", "\u{FF3B}", "\u{FF5B}"],
+            $text
+        ) ?? '';
     }
 }
