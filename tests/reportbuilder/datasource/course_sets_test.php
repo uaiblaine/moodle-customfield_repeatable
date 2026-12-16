@@ -326,4 +326,115 @@ final class course_sets_test extends sets_report_testcase {
         $this->assertContains('A', $options);
         $this->assertNotContains('B', $options, 'A code saved in the other area is not offered');
     }
+
+    /**
+     * Entity titles carry a field name as plain text.
+     *
+     * @dataProvider entity_title_provider
+     * @param string $name The field name as stored.
+     * @param string $expected The entity title text produced.
+     * @param bool $striptags The site's formatstringstriptags setting.
+     */
+    public function test_entity_title_carries_the_name_as_plain_text(string $name, string $expected, bool $striptags): void {
+        global $DB;
+
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        set_config('formatstringstriptags', (int)$striptags);
+        \core\di::reset_container();
+
+        $category = $this->getDataGenerator()->create_custom_field_category([
+            'component' => 'core_course',
+            'area' => 'course',
+        ]);
+        // A field name holding a noncharacter cannot pass persistent::validate() on create; seed it as a stored row.
+        $seedname = clean_param($name, PARAM_TEXT) === $name ? $name : 'Seed';
+        $field = $this->generator()->create_field(['Name'], [
+            'categoryid' => $category->get('id'),
+            'shortname' => 'contacts',
+            'name' => $seedname,
+        ]);
+        if ($seedname !== $name) {
+            $DB->set_field('customfield_field', 'name', $name, ['id' => $field->get('id')]);
+            \core_customfield\handler::reset_caches();
+        }
+
+        $report = $this->sets_report(course_sets::class, []);
+        manager::reset_caches();
+        $instance = manager::get_report_from_persistent($report);
+
+        $this->assertSame($expected, $instance->get_entity_title('repeatable_contacts')->out());
+    }
+
+    /**
+     * Field names, the entity title text each becomes, and the formatstringstriptags setting it is read under.
+     *
+     * @return array
+     */
+    public static function entity_title_provider(): array {
+        $amp = "\u{FF06}";
+
+        return [
+            'ordinary name' => ['R&D > 5 [cm] {kg}', 'R&D > 5 [cm] {kg}', true],
+            'ordinary name with striptags off' => ['R&D > 5 [cm] {kg}', 'R&D > 5 [cm] {kg}', false],
+            'a double quote' => ['Size 5" wide', "Size 5\u{201D} wide", true],
+            'a less-than sign' => ['Under < 5', "Under \u{FF1C} 5", true],
+            'a tag' => ['<span lang="en" class="multilang">Kept</span> words', 'Kept words', false],
+            'a decimal reference' => ['Item &#49;', "Item {$amp}#49;", true],
+            'a hexadecimal reference' => ['Item &#x31;', "Item {$amp}#x31;", true],
+            'a named reference' => ['Caf&eacute;', "Caf{$amp}eacute;", true],
+            'a reference without its semicolon' => ['Rock &amp roll', "Rock {$amp}amp roll", true],
+            'doubled brackets' => ['[[draft]] name', "\u{FF3B}[draft]] name", true],
+            'doubled braces' => ['{{draft}} name', "\u{FF5B}{draft}} name", true],
+            'brackets joined by a tag' => ['[<span lang="en" class="multilang"></span>[draft]', "\u{FF3B}[draft]", false],
+            'brackets joined by an ignorable character' => ["[\u{FFFE}[draft]", "\u{FF3B}[draft]", true],
+            'brackets joined by a control character' => ["[\u{0001}[draft]", "\u{FF3B}[draft]", true],
+        ];
+    }
+
+    /**
+     * Cohort, group and grouping datasources also carry field names as plain text in their entity titles.
+     */
+    public function test_every_datasource_entity_title_is_plain_text(): void {
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        $raw = 'Size 5" [[draft]]';
+        $plain = "Size 5\u{201D} \u{FF3B}[draft]]";
+        $areas = [
+            ['core_cohort', 'cohort', 'contacts'],
+            ['core_group', 'group', 'teams'],
+            ['core_group', 'grouping', 'plans'],
+        ];
+
+        foreach ($areas as [$component, $area, $shortname]) {
+            $category = $this->getDataGenerator()->create_custom_field_category([
+                'component' => $component,
+                'area' => $area,
+            ]);
+            $this->generator()->create_field(['Name'], [
+                'categoryid' => $category->get('id'),
+                'shortname' => $shortname,
+                'name' => $raw,
+            ]);
+        }
+
+        $cohortreport = $this->sets_report(cohort_sets::class, []);
+        $groupreport = $this->sets_report(group_sets::class, []);
+        manager::reset_caches();
+
+        $this->assertSame(
+            get_string('entitysetnamed', 'customfield_repeatable', $plain),
+            manager::get_report_from_persistent($cohortreport)->get_entity_title('repeatable_contacts')->out()
+        );
+        $groupinstance = manager::get_report_from_persistent($groupreport);
+        $this->assertSame(
+            get_string('entitygroupsetnamed', 'customfield_repeatable', $plain),
+            $groupinstance->get_entity_title('repeatable_group_teams')->out()
+        );
+        $this->assertSame(
+            get_string('entitygroupingsetnamed', 'customfield_repeatable', $plain),
+            $groupinstance->get_entity_title('repeatable_grouping_plans')->out()
+        );
+    }
 }
