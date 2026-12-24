@@ -42,6 +42,8 @@ the privacy and user-field shapes of that review do not apply.
 - Entity titles in Report Builder carry a field name as plain text: HTML tags are left out, and the few characters
   that markup or template syntax gives a meaning to are shown as look-alikes (a straight double quote as a
   typographic one, for example). Stored field names are unchanged. No database changes (version `2026100502`).
+- **In a dialogue, the table of sets names its error for a screen reader.** Core adds a suffix to the ids it makes there, so the
+  table pointed at an error region that did not exist.
 
 ### Added
 

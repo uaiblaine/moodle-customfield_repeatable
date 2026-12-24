@@ -189,9 +189,10 @@ final class area_forms_test extends \advanced_testcase {
         $refused = $this->submit_report([self::ELEMENT => '{}']);
 
         $this->assertFalse($refused['submitted']);
+        // The table names the region its error is in: a dynamic form adds a suffix to the ids core makes.
+        $this->assertSame(1, preg_match('~aria-describedby="([^"]+)"~', $refused['html'], $described));
         $this->assertMatchesRegularExpression(
-            // A dynamic form adds a suffix to its ids.
-            '~id="fgroup_id_error_' . self::ELEMENT . '[^"]*"[^>]*>\s*' . get_string('required') . '\s*<~',
+            '~id="' . preg_quote($described[1], '~') . '"[^>]*>\s*' . get_string('required') . '\s*<~',
             $refused['html']
         );
         $this->assertSame($reports, report_model::count_records());
