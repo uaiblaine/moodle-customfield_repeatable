@@ -273,4 +273,76 @@ final class dictionary_codes_test extends \advanced_testcase {
         $this->assertSame(1, preg_match('~data-labels="([^"]*)"~', $input[0], $matches));
         return json_decode(html_entity_decode($matches[1]), true);
     }
+
+    /**
+     * Create an any-code column on a dictionary only the holders of local/dictionaries:view read, with code X1 "Secretville".
+     *
+     * @return field_controller The field, "guesses".
+     */
+    private function create_open_field_on_a_restricted_dictionary(): field_controller {
+        /** @var \local_dictionaries_generator $generator */
+        $generator = $this->getDataGenerator()->get_plugin_generator('local_dictionaries');
+        $generator->create_domain(['shortname' => 'secrets', 'visibility' => 0]);
+        $generator->create_item(['domain' => 'secrets', 'code' => 'X1', 'label' => 'Secretville']);
+        /** @var \customfield_repeatable_generator $fieldgenerator */
+        $fieldgenerator = $this->getDataGenerator()->get_plugin_generator('customfield_repeatable');
+        return $fieldgenerator->create_field([
+            ['key' => 'place', 'label' => 'Place', 'mode' => 'dictionary_open', 'domain' => 'secrets', 'title' => true],
+        ], ['shortname' => 'guesses', 'categoryid' => $this->field->get('categoryid')]);
+    }
+
+    /**
+     * Saving guessed codes in an any-code column does not read a restricted dictionary back, wherever the value is shown.
+     */
+    public function test_a_guessed_code_in_an_any_code_column_is_not_named(): void {
+        global $CFG;
+        require_once($CFG->dirroot . '/course/lib.php');
+
+        $field = $this->create_open_field_on_a_restricted_dictionary();
+        [$courseid, $teacher] = $this->course_with(['city' => '3550308']);
+        $places = (int)$this->field->get('id');
+        $shown = function () use ($courseid, $field, $places): array {
+            $data = course_handler::create()->get_instance_data($courseid, true);
+            $guess = $data[(int)$field->get('id')];
+            return [
+                $guess->export_value(),
+                str_contains($guess->display(), 'Secretville'),
+                // A codes-only column of a restricted dictionary: nobody stored there a code they could not read.
+                $data[$places]->export_value(),
+            ];
+        };
+
+        $this->setUser($teacher);
+        update_course((object)['id' => $courseid, 'customfield_guesses' => '{"@@ID#1":{"place":"X1"}}']);
+        $this->assertSame(['X1', false, 'São Paulo'], $shown());
+
+        // Control: the admin reads the dictionary, and the names memoised for one viewer do not reach the next.
+        $this->setAdminUser();
+        $this->assertSame(['Secretville', true, 'São Paulo'], $shown());
+        $this->setUser($teacher);
+        $this->assertSame(['X1', false, 'São Paulo'], $shown());
+    }
+
+    /**
+     * The summary shows a multilang name in the reader's language, also when one process exports for two of them.
+     */
+    public function test_export_value_formats_names_for_the_reader(): void {
+        global $SESSION;
+
+        filter_set_global_state('multilang', TEXTFILTER_ON);
+        filter_set_applies_to_strings('multilang', true);
+        $this->getDataGenerator()->get_plugin_generator('local_dictionaries')->create_item([
+            'domain' => 'langs',
+            'code' => 'de',
+            'label' => '<span lang="en" class="multilang">German & co</span><span lang="pt_br" class="multilang">Alemão</span>',
+        ]);
+        [$courseid] = $this->course_with(['lang' => 'de']);
+
+        foreach (['en' => 'German &amp; co', 'pt_br' => 'Alemão'] as $language => $expected) {
+            // Not force_current_language(), which ignores a language whose pack the test site lacks.
+            $SESSION->forcelang = $language;
+            $data = course_handler::create()->get_instance_data($courseid, true)[$this->field->get('id')];
+            $this->assertSame($expected, $data->export_value(), $language);
+        }
+    }
 }

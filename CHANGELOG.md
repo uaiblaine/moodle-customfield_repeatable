@@ -6,13 +6,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [v5.3-r2] - Unreleased
 
-Version `2026100502`, release `v5.3-r2`. Version `2026100501` applied the plugins directory's submission
+Version `2026100503`, release `v5.3-r2`. Version `2026100501` applied the plugins directory's submission
 guidelines, after a directory review of a sibling plugin found four defects no CI gate read, and changed
 no code path of the plugin: it stamps no core row with its component and shows no native user field, so
 the privacy and user-field shapes of that review do not apply.
 
+### Security
+
+- A dictionary column that accepts any code no longer names a code to a viewer who may not read the dictionary, in the
+  field's summary, its display and the reports: a teacher could save guessed codes of a restricted dictionary and read
+  their names. The viewer sees the code; a codes-only column names its codes to everybody, as before. Requires
+  `local_repeatable` 2026100506. No database changes (version `2026100503`).
+
 ### Fixed
 
+- Sets typed in a custom report's details reach the server: the dialogue sent the form without them, and nothing said so
+  (fixed in `local_repeatable` 2026100506).
+- A custom report or a content bank item is refused before it is created when its sets do not pass the field's checks,
+  with the error under the field. Core creates the object first and does not ask custom fields to validate on
+  these forms, so each refused attempt left a report or an item behind. Every other form that shows the field outside
+  courses checks it too, the session form of the attendance activity among them, and keeps what its instance already has.
+  A form that only offers a shared field as a filter, as Boost Union's smart menu items do, may leave a required one empty.
+- Duplicating a report and copying a content bank item keep the sets of the source also when they could not be submitted
+  again (a code no longer offered, a dictionary the person cannot read, a field made required since). The copy stopped half
+  way, and a content bank item was left without its file.
+- Saving a question, which makes a new version of it, keeps a code no longer offered that the version before has: the form
+  accepted it and the save refused it, once the new version existed.
+- The names of the codes a report or a content bank item has stored are shown in their forms, which never asked for them.
+- A required field is marked as required beside its name.
+- Dictionary names with multilang tags are shown in the viewer's language in the summary and the reports.
 - Entity titles in Report Builder carry a field name as plain text: HTML tags are left out, and the few characters
   that markup or template syntax gives a meaning to are shown as look-alikes (a straight double quote as a
   typographic one, for example). Stored field names are unchanged. No database changes (version `2026100502`).

@@ -41,6 +41,15 @@ class data_controller extends \core_customfield\data_controller {
     protected ?schema $schema = null;
 
     /**
+     * @var \WeakMap|null Object this type loaded a value into => element name => [the {customfield_data} id it was read
+     *                    from, the value]; {@see self::is_copy_of_a_stored_value()} reads it.
+     */
+    private static ?\WeakMap $loaded = null;
+
+    /** @var string[] Field id => the value a form of this request was accepted with ({@see self::is_accepted_by_the_form()}). */
+    private static array $accepted = [];
+
+    /**
      * The {customfield_data} column holding the payload: 'value', the text column with no length limit.
      *
      * @return string
@@ -69,6 +78,14 @@ class data_controller extends \core_customfield\data_controller {
      * after the element: a validation error keyed by that name renders under the widget, which
      * points at it with aria-describedby.
      *
+     * The checks are a rule of the form too, because not every form calls the handler's validation: the
+     * report form and the content bank's save without it, and {@see self::instance_form_save()} would refuse the value
+     * once core has created the report or the content. The course area is left out: the course form does call the
+     * validation, and the course upload tool asks for default values, where a required field may stay empty. So is a
+     * shared field that no area's handler listed, whose original component is still core_customfield: a form that builds
+     * it from its id edits no instance (Boost Union's smart menu items offer it as an optional filter). An area's
+     * handler names its own component ({@see \core_customfield\handler::get_categories_with_fields()}).
+     *
      * @param \MoodleQuickForm $mform
      * @return void
      */
@@ -78,9 +95,14 @@ class data_controller extends \core_customfield\data_controller {
         $ids = $this->widget_ids();
 
         $mform->addElement(new form\widget_html(
-            $widget->render((string)$this->get_field()->get('name'), $ids),
+            $widget->render(
+                (string)$this->get_field()->get('name'),
+                $ids,
+                (bool)$this->get_field()->get_configdata_property('required')
+            ),
             $widget,
-            $ids
+            $ids,
+            fn() => $this->instance_form_definition_after_data($mform)
         ));
         $mform->addGroup(
             [$mform->createElement('hidden', $elementname, '', ['id' => $ids['hiddenid']])],
@@ -90,6 +112,76 @@ class data_controller extends \core_customfield\data_controller {
             false
         );
         $mform->setType($elementname, PARAM_RAW_TRIMMED);
+        $component = $this->get_field()->get_category()->get_original_component();
+        if (!in_array($component, ['core_course', 'core_customfield'], true)) {
+            $mform->addFormRule(fn(array $data): array|bool => $this->form_rule_errors(
+                $data,
+                $mform->elementExists('id')
+            ) ?: true);
+        }
+    }
+
+    /**
+     * The errors of a submitted form, decided as the area handler's own validation decides them.
+     *
+     * The instance is the one the form defined this field for: not every form posts its id (the session form of
+     * mod_attendance has no such element), and without it a value the instance already has would be refused. A dynamic
+     * form (the report's) defines its fields before it knows the instance, for 0: there the submission names it, and only
+     * through an element of the form, because a new instance is saved with the value accepted here
+     * ({@see self::is_accepted_by_the_form()}).
+     *
+     * @param array $data The submitted form data.
+     * @param bool $formhasid Whether the form has an 'id' element.
+     * @return array Errors by element name.
+     */
+    private function form_rule_errors(array $data, bool $formhasid): array {
+        $field = $this->get_field();
+        $category = $field->get_category();
+        $handler = \core_customfield\handler::get_handler(
+            (string)$category->get_original_component(),
+            (string)$category->get_original_area(),
+            (int)$category->get_original_itemid()
+        );
+        $fieldid = (int)$field->get('id');
+        $instanceid = (int)$this->get('instanceid');
+        if ($instanceid === 0 && $formhasid && is_scalar($data['id'] ?? null)) {
+            $instanceid = (int)$data['id'];
+        }
+        $errors = $handler->get_instance_fields_data([$fieldid => $field], $instanceid)[$fieldid]
+            ->instance_form_validation($data, []);
+        $value = $data[$this->get_form_element_name()] ?? null;
+        unset(self::$accepted[$fieldid]);
+        if (!$errors && is_string($value)) {
+            self::$accepted[$fieldid] = clean_param($value, PARAM_RAW_TRIMMED);
+        }
+        return $errors;
+    }
+
+    /**
+     * Whether the value to save is the one the form of this request was accepted with, now saved for a new instance.
+     *
+     * Editing a question makes a new one, its next version, and "save as new question" makes another: the form checked the
+     * value against what the question it was opened on has stored, and the new question has stored nothing. Checked again,
+     * a code kept from there would be refused after core has created the question. An instance that has a record is
+     * always checked against it.
+     *
+     * @param \stdClass $datanew
+     * @return bool
+     */
+    private function is_accepted_by_the_form(\stdClass $datanew): bool {
+        $fieldid = (int)$this->get_field()->get('id');
+        return (int)$this->get('id') === 0
+            && isset(self::$accepted[$fieldid])
+            && $datanew->{$this->get_form_element_name()} === self::$accepted[$fieldid];
+    }
+
+    /**
+     * Forget what the forms of this process were accepted with, for tests: each one is another request.
+     *
+     * @return void
+     */
+    public static function reset_accepted_values(): void {
+        self::$accepted = [];
     }
 
     /**
@@ -99,8 +191,51 @@ class data_controller extends \core_customfield\data_controller {
      * @return void
      */
     public function instance_form_before_set_data(\stdClass $instance) {
-        $payload = payload::normalise((string)($this->get_value() ?? ''), $this->get_schema());
-        $instance->{$this->get_form_element_name()} = payload::encode($this->get_validator('')->for_editing($payload));
+        $elementname = $this->get_form_element_name();
+        $value = $this->editing_value((string)($this->get_value() ?? ''));
+        $instance->{$elementname} = $value;
+
+        self::$loaded ??= new \WeakMap();
+        $loaded = self::$loaded[$instance] ?? [];
+        $loaded[$elementname] = [(int)$this->get('id'), $value];
+        self::$loaded[$instance] = $loaded;
+    }
+
+    /**
+     * A stored payload as the form holds it: normalised, pattern values in their displayed (masked) shape.
+     *
+     * @param string $stored Raw stored payload.
+     * @return string
+     */
+    private function editing_value(string $stored): string {
+        $payload = payload::normalise($stored, $this->get_schema());
+        return payload::encode($this->get_validator('')->for_editing($payload));
+    }
+
+    /**
+     * Whether the value to save is one core copies on the server from another instance of this field.
+     *
+     * Duplicating a report and copying a content bank item load the source's values into an object, change the
+     * object's id and save that same object. No request carries the value, so it was accepted when the source
+     * was saved. The object must be the one this type loaded, its value untouched, and still what the source's record
+     * holds: a value from a form or a web service arrives in another object.
+     *
+     * @param \stdClass $datanew
+     * @return bool
+     */
+    private function is_copy_of_a_stored_value(\stdClass $datanew): bool {
+        global $DB;
+
+        $elementname = $this->get_form_element_name();
+        [$dataid, $value] = self::$loaded[$datanew][$elementname] ?? [0, null];
+        if ($value === null || $datanew->{$elementname} !== $value) {
+            return false;
+        }
+        $stored = $dataid > 0 ? $DB->get_field('customfield_data', 'value', [
+            'id' => $dataid,
+            'fieldid' => (int)$this->get_field()->get('id'),
+        ]) : '';
+        return $value === $this->editing_value((string)$stored);
     }
 
     /**
@@ -110,6 +245,9 @@ class data_controller extends \core_customfield\data_controller {
      * the editing user cannot read, only the codes STORED for this instance get a label
      * ({@see \local_repeatable\form\widget::labels()}). The labels ride on the hidden input,
      * because js_call_amd() warns past 1024 characters.
+     *
+     * The report and content bank forms never call this: the widget's element does, when it is rendered
+     * ({@see form\widget_html::accept()}), and finds the work done on the other forms.
      *
      * @param \MoodleQuickForm $mform
      * @return void
@@ -123,9 +261,9 @@ class data_controller extends \core_customfield\data_controller {
         if (!$group instanceof \MoodleQuickForm_group) {
             return;
         }
-        $stored = $this->get_validator($this->stored_payload())->stored_codes();
         foreach ($group->getElements() as $element) {
-            if ($element->getName() === $elementname) {
+            if ($element->getName() === $elementname && $element->getAttribute('data-labels') === null) {
+                $stored = $this->get_validator($this->stored_payload())->stored_codes();
                 $labels = $this->get_widget()->labels((string)$element->getValue(), $stored);
                 $element->updateAttributes([
                     'data-labels' => json_encode((object)$labels, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE),
@@ -171,7 +309,9 @@ class data_controller extends \core_customfield\data_controller {
      * Every save path (the form, web services, the course upload tool, the group and cohort APIs)
      * runs the form's checks first ({@see self::submitted_error()}), with the stored payload and the
      * current user's dictionary rights; a submission that fails them is refused with one uniform
-     * message that names the field and nothing the user submitted. Then the payload is normalised
+     * message that names the field and nothing the user submitted. A value core copies from another instance is
+     * not a submission and is stored as it is ({@see self::is_copy_of_a_stored_value()}), and one the form accepted is
+     * not checked again for a new instance ({@see self::is_accepted_by_the_form()}). Then the payload is normalised
      * and its pattern values put in their stored shape. An empty payload is stored as '', so core's
      * "is empty" filter and export see no value. Core's restore writes without this class.
      *
@@ -189,7 +329,9 @@ class data_controller extends \core_customfield\data_controller {
         // Core's web services and group and cohort APIs save without validating the form: the same
         // checks run here, so no path stores a code the editing user could not have submitted.
         $payload = [];
-        if ($this->submitted_error($datanew->{$elementname}, $payload) !== null) {
+        if ($this->is_copy_of_a_stored_value($datanew) || $this->is_accepted_by_the_form($datanew)) {
+            $payload = payload::normalise($datanew->{$elementname}, $this->get_schema());
+        } else if ($this->submitted_error($datanew->{$elementname}, $payload) !== null) {
             throw new \moodle_exception('errorsaverejected', 'customfield_repeatable', '', format_string(
                 (string)$this->get_field()->get('name'),
                 true,
@@ -261,7 +403,7 @@ class data_controller extends \core_customfield\data_controller {
         if ($this->is_empty($value)) {
             return null;
         }
-        return summary::html($this->get_schema(), (string)$value);
+        return summary::html($this->get_schema(), (string)$value, fn(string $domain): bool => $this->can_read_domain($domain));
     }
 
     /**
@@ -276,7 +418,10 @@ class data_controller extends \core_customfield\data_controller {
             (string)($this->get_value() ?? ''),
             (string)$this->get_field()->get('name'),
             'customfield-repeatable-display-' . (int)$this->get_field()->get('id') . '-' . (int)$this->get('instanceid'),
-            fn(): array => (new source())->projection_rows_of_record($dataid)
+            fn(): array => (new source())->projection_rows_of_record($dataid),
+            null,
+            null,
+            fn(string $domain): bool => $this->can_read_domain($domain)
         );
         return $renderer->render(\local_repeatable\output\sets_renderer::LAYOUT_PLAIN);
     }
@@ -378,10 +523,11 @@ class data_controller extends \core_customfield\data_controller {
     }
 
     /**
-     * Whether the current (editing) user may search a domain, as the companion's search service decides.
+     * Whether the current user, editing or viewing, may search a domain, as the companion's search service decides.
      *
      * Every code check and label that could tell a user something about a dictionary they cannot
-     * read is decided on this: the engine's validator and widget get it as their "can read" callable.
+     * read is decided on this: the engine's validator, widget and renderer and the summary get it as their
+     * "can read" callable.
      *
      * @param string $domain
      * @return bool
