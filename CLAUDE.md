@@ -163,7 +163,9 @@ Each branch numbers itself in its Moodle version's namespace (4.5 `20241007XX`, 
   labels. The rule decides for the instance the form defined the field for, because a form need not post an `id` (the
   session form of mod_attendance has none). Only when that is 0 does it read the submitted `id`, and only from a form that
   has the element: the report form is a dynamic form that defines its fields for instance 0. The course area has no rule: its form validates, and the upload tool's form
-  asks for defaults, where a required field may stay empty.
+  asks for defaults, where a required field may stay empty. Nor has a shared field built from its id, whose original component
+  is `core_customfield` because no area handler set it: Boost Union's smart menu items show the course fields that way, as
+  optional filters. In an area's own form the handler names the area, so a shared field gets the rule there.
 - `duplicate_report()` and `copy_content` save the object they loaded the source's values into.
   `is_copy_of_a_stored_value()` recognises it by the object's identity (a `WeakMap`), the untouched value and the source's record
   as it is now, and skips the checks; anything that came through a request is another object and is checked.

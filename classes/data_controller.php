@@ -81,7 +81,10 @@ class data_controller extends \core_customfield\data_controller {
      * The checks are a rule of the form too, because not every form calls the handler's validation: the
      * report form and the content bank's save without it, and {@see self::instance_form_save()} would refuse the value
      * once core has created the report or the content. The course area is left out: the course form does call the
-     * validation, and the course upload tool asks for default values, where a required field may stay empty.
+     * validation, and the course upload tool asks for default values, where a required field may stay empty. So is a
+     * shared field that no area's handler listed, whose original component is still core_customfield: a form that builds
+     * it from its id edits no instance (Boost Union's smart menu items offer it as an optional filter). An area's
+     * handler names its own component ({@see \core_customfield\handler::get_categories_with_fields()}).
      *
      * @param \MoodleQuickForm $mform
      * @return void
@@ -109,7 +112,8 @@ class data_controller extends \core_customfield\data_controller {
             false
         );
         $mform->setType($elementname, PARAM_RAW_TRIMMED);
-        if ($this->get_field()->get_category()->get_original_component() !== 'core_course') {
+        $component = $this->get_field()->get_category()->get_original_component();
+        if (!in_array($component, ['core_course', 'core_customfield'], true)) {
             $mform->addFormRule(fn(array $data): array|bool => $this->form_rule_errors(
                 $data,
                 $mform->elementExists('id')
