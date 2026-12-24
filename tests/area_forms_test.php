@@ -180,7 +180,7 @@ final class area_forms_test extends \advanced_testcase {
         // Control: the same dialogue with a set creates one report and stores the set.
         $this->assertTrue($this->submit_report([self::ELEMENT => $this->payload('a')])['submitted']);
         $this->assertSame($reports + 1, report_model::count_records());
-        $created = report_model::get_records([], 'id', 'DESC', 0, 1)[0];
+        $created = array_values(report_model::get_records([], 'id', 'DESC', 0, 1))[0];
         $this->assertSame([$this->payload('a'), 1], $this->stored($field, (int)$created->get('id')));
     }
 
