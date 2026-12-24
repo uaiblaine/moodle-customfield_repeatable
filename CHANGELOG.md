@@ -26,6 +26,7 @@ the privacy and user-field shapes of that review do not apply.
   with the error under the field. Core creates the object first and does not ask custom fields to validate on
   these forms, so each refused attempt left a report or an item behind. Every other form that shows the field outside
   courses checks it too, the session form of the attendance activity among them, and keeps what its instance already has.
+  A form that only offers a shared field as a filter, as Boost Union's smart menu items do, may leave a required one empty.
 - Duplicating a report and copying a content bank item keep the sets of the source also when they could not be submitted
   again (a code no longer offered, a dictionary the person cannot read, a field made required since). The copy stopped half
   way, and a content bank item was left without its file.

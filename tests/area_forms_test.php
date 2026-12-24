@@ -407,6 +407,44 @@ final class area_forms_test extends \advanced_testcase {
     }
 
     /**
+     * A shared field built from its id belongs to no area, so its form edits no instance: "Required" does not refuse it.
+     *
+     * Boost Union's smart menu items list the course fields this way, as optional filters.
+     */
+    public function test_a_shared_field_outside_any_area_does_not_refuse_the_form(): void {
+        $field = $this->area_field('core_customfield', 'shared', ['required' => 1]);
+        (new \core_customfield\shared(0, (object)[
+            'categoryid' => $field->get('categoryid'),
+            'component' => 'core_contentbank',
+            'area' => 'content',
+            'itemid' => 0,
+        ]))->create();
+        \core_customfield\handler::reset_caches();
+        $form = new class (null, ['fieldid' => (int)$field->get('id')]) extends \moodleform {
+            /**
+             * The field as smart menu items build it: from its id, for no instance.
+             *
+             * @return void
+             */
+            protected function definition() {
+                $fieldid = $this->_customdata['fieldid'];
+                $field = \core_customfield\field_controller::create($fieldid);
+                \core_customfield\api::get_instance_fields_data([$fieldid => $field], 0)[$fieldid]
+                    ->instance_form_definition($this->_form);
+            }
+        };
+        $marker = preg_replace('/[^a-z0-9_]/i', '_', get_class($form));
+        $form::mock_submit([self::ELEMENT => '{}'], [], 'post', $marker);
+        $form = new $form(null, ['fieldid' => (int)$field->get('id')]);
+        $this->assertTrue($form->is_submitted());
+        $this->assertTrue($form->is_validated());
+
+        // Control: the same field in the area its category is enabled for.
+        $this->assertFalse($this->form_without_validation('core_contentbank', 'content', '{}')->is_validated());
+        $this->assertTrue($this->form_without_validation('core_contentbank', 'content', $this->payload('a'))->is_validated());
+    }
+
+    /**
      * A form defined for an instance decides with what that instance has, though it posts no id.
      */
     public function test_a_form_that_posts_no_id_knows_its_instance(): void {
