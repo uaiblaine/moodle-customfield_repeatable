@@ -157,6 +157,21 @@ Each branch numbers itself in its Moodle version's namespace (4.5 `20241007XX`, 
 - The course upload tool builds a data controller with a made-up id (`id` = 1): `stored_payload()`
   reads `customfield_data` by id AND field id AND instance id, never by id alone (gate CF2).
 
+- **The report and content bank forms never call the handler's `instance_form_validation()` or
+  `instance_form_definition_after_data()`**, and core saves their fields after creating the object, with no
+  transaction. So `instance_form_definition()` adds the validation as a form rule and `widget_html::accept()` hands over the
+  labels. The rule decides for the instance the form defined the field for, because a form need not post an `id` (the
+  session form of mod_attendance has none). Only when that is 0 does it read the submitted `id`, and only from a form that
+  has the element: the report form is a dynamic form that defines its fields for instance 0. The course area has no rule: its form validates, and the upload tool's form
+  asks for defaults, where a required field may stay empty. Nor has a shared field built from its id, whose original component
+  is `core_customfield` because no area handler set it: Boost Union's smart menu items show the course fields that way, as
+  optional filters. In an area's own form the handler names the area, so a shared field gets the rule there.
+- `duplicate_report()` and `copy_content` save the object they loaded the source's values into.
+  `is_copy_of_a_stored_value()` recognises it by the object's identity (a `WeakMap`), the untouched value and the source's record
+  as it is now, and skips the checks; anything that came through a request is another object and is checked.
+- Editing a question creates a new one (its next version), so the save has no stored payload to exempt a kept code:
+  `is_accepted_by_the_form()` takes the value the form of the same request was accepted with, for an instance without a record.
+
 ### Validation and dictionaries
 
 - Code checks run in one private method (`submitted_error()` → the engine's `local\validator`, built
@@ -177,7 +192,8 @@ Each branch numbers itself in its Moodle version's namespace (4.5 `20241007XX`, 
   capability by its own contract.
 - **No oracle on restricted dictionaries**: every path that turns a SUBMITTED code into an answer is
   decided on `can_read_domain()` of the editing user, with the stored codes of THIS instance as the
-  only exemption (engine rules B11-B18).
+  only exemption (engine rules B11-B18). An any-code column accepts any text, so there the name is what is guarded:
+  summary, display and reports pass the VIEWER's `can_read_domain()` to `schema::may_show_name()`.
 
 ### Projection
 
