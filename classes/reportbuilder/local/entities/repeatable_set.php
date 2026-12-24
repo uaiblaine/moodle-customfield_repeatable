@@ -21,6 +21,7 @@ use core_customfield\handler;
 use core_reportbuilder\local\helpers\database;
 use customfield_repeatable\local\field_schema;
 use customfield_repeatable\local\source;
+use local_repeatable\local\bridge\dictionaries;
 use local_repeatable\local\schema;
 use local_repeatable\reportbuilder\local\entities\sets;
 
@@ -81,6 +82,16 @@ class repeatable_set extends sets {
      */
     protected function is_available(): bool {
         return $this->handler->can_view($this->field, 0);
+    }
+
+    /**
+     * Whether the current user may read a dictionary, as the companion's search service decides.
+     *
+     * @param string $domain
+     * @return bool
+     */
+    protected function can_read_domain(string $domain): bool {
+        return dictionaries::can_read($domain);
     }
 
     /**

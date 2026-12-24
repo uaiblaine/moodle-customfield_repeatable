@@ -90,8 +90,13 @@ and `customfield_pattern` (masks and checks). It is the second adapter of the en
   rights, and refuses a failing value with one message that names the field only. The one path that
   writes without the type is core's restore: it copies a value a user could already see on the source
   course, and a crafted backup is gated by the restore capabilities. This residual is by design.
-- **Stored codes are resolved to labels without a visibility check** in the summary and display, as
-  the dictionary plugin's contract allows; submitted codes are not.
+- **Stored codes of a codes-only column are resolved to labels without a visibility check** in the summary, display and
+  reports, as the dictionary plugin's contract allows; submitted codes are not. A column that accepts any code shows a
+  label only to a viewer who may read the dictionary, since anybody may store a guessed code there.
+- **Two saves skip the checks in `instance_form_save()`**: a value core copies on the server from another instance
+  (duplicating a report, copying a content bank item), recognised by the object it was loaded into and compared with the
+  source's record; and, for an instance with no record yet, the value the form of the same request was accepted with (a
+  question's next version).
 - A pattern column's error message comes from `customfield_pattern` already escaped and is passed
   into the form error unescaped on purpose (engine).
 - **Report columns are available per field, not per instance**, exactly as core's own custom field
