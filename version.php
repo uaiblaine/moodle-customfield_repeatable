@@ -24,10 +24,10 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-$plugin->version   = 2026100503;
+$plugin->version   = 2026100504;
 $plugin->requires  = 2026100500;
 $plugin->component = 'customfield_repeatable';
 $plugin->maturity  = MATURITY_STABLE;
 $plugin->release   = 'v5.3-r2';
 $plugin->supported = [503, 503];
-$plugin->dependencies = ['local_repeatable' => 2026100506];
+$plugin->dependencies = ['local_repeatable' => 2026100507];

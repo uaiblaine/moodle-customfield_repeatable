@@ -24,7 +24,7 @@ Requirements
   versions have their own branches.
 - PostgreSQL 17+, MySQL 8.4+ or MariaDB 11.4+, as Moodle 5.3 requires. The Report Builder sources
   are offered on PostgreSQL and MySQL/MariaDB only.
-- `local_repeatable` 2026100506 or later, from its `MOODLE_503_STABLE` branch (required: the
+- `local_repeatable` 2026100507 or later, from its `MOODLE_503_STABLE` branch (required: the
   repeatable-sets engine).
 - Optional: `local_dictionaries` (dictionary columns, with code-to-label resolution and restricted
   dictionaries) and `customfield_pattern` (masked columns). Without them those columns are plain text.
@@ -60,6 +60,12 @@ On the instance form (for courses, the course settings) the field is a table of 
 restricted dictionary the user keeps the codes already stored and cannot submit others. A column that
 accepts any code takes the code as text there, and shows it by its name only to people who may read the
 dictionary.
+
+Changing a masked column's mask or storage does not rewrite the stored values. The next time an instance is
+saved its values take the new mask and storage, except one that would become another value: when the new
+mask separates its letters and digits in other places, or adds a digit of its own, the value stays, and is
+shown, as stored. A value stored as letters and digits alone, as "raw" stores it, takes any mask, with the characters
+the mask adds. A duplicated report, a copied content bank item and a question's new version keep it too.
 
 ### Where the values show
 

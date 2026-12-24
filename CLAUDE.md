@@ -167,10 +167,12 @@ Each branch numbers itself in its Moodle version's namespace (4.5 `20241007XX`, 
   is `core_customfield` because no area handler set it: Boost Union's smart menu items show the course fields that way, as
   optional filters. In an area's own form the handler names the area, so a shared field gets the rule there.
 - `duplicate_report()` and `copy_content` save the object they loaded the source's values into.
-  `is_copy_of_a_stored_value()` recognises it by the object's identity (a `WeakMap`), the untouched value and the source's record
+  `copied_payload()` recognises it by the object's identity (a `WeakMap`), the untouched value and the source's record
   as it is now, and skips the checks; anything that came through a request is another object and is checked.
 - Editing a question creates a new one (its next version), so the save has no stored payload to exempt a kept code:
-  `is_accepted_by_the_form()` takes the value the form of the same request was accepted with, for an instance without a record.
+  `payload_accepted_by_the_form()` takes the value the form of the same request was accepted with, for an instance without a record.
+- Both answer with what the source has stored, and `instance_form_save()` hands that to the engine, or the instance's own
+  `stored_payload()`: without it `for_storage()` rewrites a pattern value an earlier mask stored.
 
 ### Validation and dictionaries
 
