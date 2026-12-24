@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [v5.3-r2] - Unreleased
 
-Version `2026100503`, release `v5.3-r2`. Version `2026100501` applied the plugins directory's submission
+Version `2026100504`, release `v5.3-r2`. Version `2026100501` applied the plugins directory's submission
 guidelines, after a directory review of a sibling plugin found four defects no CI gate read, and changed
 no code path of the plugin: it stamps no core row with its component and shows no native user field, so
 the privacy and user-field shapes of that review do not apply.
@@ -20,6 +20,10 @@ the privacy and user-field shapes of that review do not apply.
 
 ### Fixed
 
+- Saving a form after a pattern column's mask was changed no longer turns a value nobody touched into another one: a phone
+  stored as `0(62) 4502-2464` became `(06) 24502-2464` under `(99) 99999-9999`. A duplicated report, a copied content bank
+  item and a question's new version keep it too, and a field of unique values compares it as it is stored. Requires
+  `local_repeatable` 2026100507. No database changes (version `2026100504`).
 - Sets typed in a custom report's details reach the server: the dialogue sent the form without them, and nothing said so
   (fixed in `local_repeatable` 2026100506).
 - A custom report or a content bank item is refused before it is created when its sets do not pass the field's checks,

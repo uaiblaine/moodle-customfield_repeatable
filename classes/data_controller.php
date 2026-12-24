@@ -42,11 +42,14 @@ class data_controller extends \core_customfield\data_controller {
 
     /**
      * @var \WeakMap|null Object this type loaded a value into => element name => [the {customfield_data} id it was read
-     *                    from, the value]; {@see self::is_copy_of_a_stored_value()} reads it.
+     *                    from, the value]; {@see self::copied_payload()} reads it.
      */
     private static ?\WeakMap $loaded = null;
 
-    /** @var string[] Field id => the value a form of this request was accepted with ({@see self::is_accepted_by_the_form()}). */
+    /**
+     * @var array[] Field id => [the value a form of this request was accepted with, what the instance it was opened on has
+     *              stored]; {@see self::payload_accepted_by_the_form()} reads it.
+     */
     private static array $accepted = [];
 
     /**
@@ -128,7 +131,7 @@ class data_controller extends \core_customfield\data_controller {
      * mod_attendance has no such element), and without it a value the instance already has would be refused. A dynamic
      * form (the report's) defines its fields before it knows the instance, for 0: there the submission names it, and only
      * through an element of the form, because a new instance is saved with the value accepted here
-     * ({@see self::is_accepted_by_the_form()}).
+     * ({@see self::payload_accepted_by_the_form()}).
      *
      * @param array $data The submitted form data.
      * @param bool $formhasid Whether the form has an 'id' element.
@@ -147,18 +150,19 @@ class data_controller extends \core_customfield\data_controller {
         if ($instanceid === 0 && $formhasid && is_scalar($data['id'] ?? null)) {
             $instanceid = (int)$data['id'];
         }
-        $errors = $handler->get_instance_fields_data([$fieldid => $field], $instanceid)[$fieldid]
-            ->instance_form_validation($data, []);
+        $edited = $handler->get_instance_fields_data([$fieldid => $field], $instanceid)[$fieldid];
+        $errors = $edited->instance_form_validation($data, []);
         $value = $data[$this->get_form_element_name()] ?? null;
         unset(self::$accepted[$fieldid]);
         if (!$errors && is_string($value)) {
-            self::$accepted[$fieldid] = clean_param($value, PARAM_RAW_TRIMMED);
+            self::$accepted[$fieldid] = [clean_param($value, PARAM_RAW_TRIMMED), $edited->stored_payload()];
         }
         return $errors;
     }
 
     /**
-     * Whether the value to save is the one the form of this request was accepted with, now saved for a new instance.
+     * What the instance a form was opened on has stored, when the value to save is the one that form was accepted with,
+     * now saved for a new instance.
      *
      * Editing a question makes a new one, its next version, and "save as new question" makes another: the form checked the
      * value against what the question it was opened on has stored, and the new question has stored nothing. Checked again,
@@ -166,13 +170,12 @@ class data_controller extends \core_customfield\data_controller {
      * always checked against it.
      *
      * @param \stdClass $datanew
-     * @return bool
+     * @return string|null Raw JSON, '' when that instance had nothing stored; null when it is not that value.
      */
-    private function is_accepted_by_the_form(\stdClass $datanew): bool {
-        $fieldid = (int)$this->get_field()->get('id');
-        return (int)$this->get('id') === 0
-            && isset(self::$accepted[$fieldid])
-            && $datanew->{$this->get_form_element_name()} === self::$accepted[$fieldid];
+    private function payload_accepted_by_the_form(\stdClass $datanew): ?string {
+        [$value, $stored] = self::$accepted[(int)$this->get_field()->get('id')] ?? [null, null];
+        $isaccepted = (int)$this->get('id') === 0 && $datanew->{$this->get_form_element_name()} === $value;
+        return $isaccepted ? $stored : null;
     }
 
     /**
@@ -213,7 +216,7 @@ class data_controller extends \core_customfield\data_controller {
     }
 
     /**
-     * Whether the value to save is one core copies on the server from another instance of this field.
+     * What another instance of this field has stored, when the value to save is the one core copies from it on the server.
      *
      * Duplicating a report and copying a content bank item load the source's values into an object, change the
      * object's id and save that same object. No request carries the value, so it was accepted when the source
@@ -221,21 +224,21 @@ class data_controller extends \core_customfield\data_controller {
      * holds: a value from a form or a web service arrives in another object.
      *
      * @param \stdClass $datanew
-     * @return bool
+     * @return string|null Raw JSON, '' when the source has nothing stored; null when it is not a copy.
      */
-    private function is_copy_of_a_stored_value(\stdClass $datanew): bool {
+    private function copied_payload(\stdClass $datanew): ?string {
         global $DB;
 
         $elementname = $this->get_form_element_name();
         [$dataid, $value] = self::$loaded[$datanew][$elementname] ?? [0, null];
         if ($value === null || $datanew->{$elementname} !== $value) {
-            return false;
+            return null;
         }
-        $stored = $dataid > 0 ? $DB->get_field('customfield_data', 'value', [
+        $stored = (string)($dataid > 0 ? $DB->get_field('customfield_data', 'value', [
             'id' => $dataid,
             'fieldid' => (int)$this->get_field()->get('id'),
-        ]) : '';
-        return $value === $this->editing_value((string)$stored);
+        ]) : '');
+        return $value === $this->editing_value($stored) ? $stored : null;
     }
 
     /**
@@ -298,7 +301,7 @@ class data_controller extends \core_customfield\data_controller {
 
         // The parent's uniqueness check compares this value with the stored ones: give it the JSON
         // as it would be stored, or '' so that an empty value is not checked.
-        $payload = $this->get_validator('')->for_storage($payload);
+        $payload = $this->get_validator($this->stored_payload())->for_storage($payload);
         $data[$elementname] = empty($payload) ? '' : payload::encode($payload);
         return parent::instance_form_validation($data, $files);
     }
@@ -310,8 +313,8 @@ class data_controller extends \core_customfield\data_controller {
      * runs the form's checks first ({@see self::submitted_error()}), with the stored payload and the
      * current user's dictionary rights; a submission that fails them is refused with one uniform
      * message that names the field and nothing the user submitted. A value core copies from another instance is
-     * not a submission and is stored as it is ({@see self::is_copy_of_a_stored_value()}), and one the form accepted is
-     * not checked again for a new instance ({@see self::is_accepted_by_the_form()}). Then the payload is normalised
+     * not a submission and is stored as it is ({@see self::copied_payload()}), and one the form accepted is
+     * not checked again for a new instance ({@see self::payload_accepted_by_the_form()}). Then the payload is normalised
      * and its pattern values put in their stored shape. An empty payload is stored as '', so core's
      * "is empty" filter and export see no value. Core's restore writes without this class.
      *
@@ -329,7 +332,8 @@ class data_controller extends \core_customfield\data_controller {
         // Core's web services and group and cohort APIs save without validating the form: the same
         // checks run here, so no path stores a code the editing user could not have submitted.
         $payload = [];
-        if ($this->is_copy_of_a_stored_value($datanew) || $this->is_accepted_by_the_form($datanew)) {
+        $origin = $this->copied_payload($datanew) ?? $this->payload_accepted_by_the_form($datanew);
+        if ($origin !== null) {
             $payload = payload::normalise($datanew->{$elementname}, $this->get_schema());
         } else if ($this->submitted_error($datanew->{$elementname}, $payload) !== null) {
             throw new \moodle_exception('errorsaverejected', 'customfield_repeatable', '', format_string(
@@ -338,7 +342,8 @@ class data_controller extends \core_customfield\data_controller {
                 ['context' => \context_system::instance()]
             ));
         }
-        $payload = $this->get_validator('')->for_storage($payload);
+        // A new instance has nothing stored: what the engine may not turn into another value is what its source has.
+        $payload = $this->get_validator($origin ?? $this->stored_payload())->for_storage($payload);
 
         $submitted = clone $datanew;
         $submitted->{$elementname} = empty($payload) ? '' : payload::encode($payload);
@@ -552,7 +557,7 @@ class data_controller extends \core_customfield\data_controller {
      * The engine validator of this field, deciding with what the custom field adapter knows.
      *
      * @param string $storedpayload The payload stored for this instance ({@see self::stored_payload()}),
-     *                              '' where only the pattern shaping is used.
+     *                              '' only to show a value: a save or a comparison needs the stored one.
      * @return \local_repeatable\local\validator
      */
     protected function get_validator(string $storedpayload): \local_repeatable\local\validator {

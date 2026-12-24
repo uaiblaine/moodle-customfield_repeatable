@@ -47,6 +47,12 @@ final class area_forms_test extends \advanced_testcase {
     /** @var string The field's form element name. */
     private const ELEMENT = 'customfield_tags';
 
+    /** @var string A phone typed under the mask 0(99) 9999-9999, whose zero is a character of the mask. */
+    private const EARLIER = '0(62) 4502-2464';
+
+    /** @var string What the mask of {@see self::phone_column()} stores for the same text typed now: another phone. */
+    private const MISREAD = '(06) 24502-2464';
+
     /**
      * Start as the admin.
      *
@@ -100,6 +106,19 @@ final class area_forms_test extends \advanced_testcase {
         $generator->create_item(['domain' => 'langs', 'code' => 'pt', 'label' => 'Portuguese']);
         $generator->create_item(['domain' => 'langs', 'code' => 'xx', 'label' => 'Retired', 'active' => 0]);
         return [['key' => 'tag', 'label' => 'Tag', 'mode' => 'dictionary', 'domain' => 'langs']];
+    }
+
+    /**
+     * A pattern column whose mask is no longer the one {@see self::EARLIER} was typed under, or skip without the companion.
+     *
+     * @return array[] The columns.
+     */
+    private function phone_column(): array {
+        if (!\local_repeatable\local\bridge\pattern::available()) {
+            $this->markTestSkipped('customfield_pattern with its public API is not installed.');
+        }
+        return [['key' => 'tag', 'label' => 'Tag', 'mode' => 'pattern',
+            'pattern' => ['preset' => 'custom', 'mask' => '(99) 99999-9999']]];
     }
 
     /**
@@ -541,5 +560,151 @@ final class area_forms_test extends \advanced_testcase {
         $last = $next();
         $this->assert_refused(fn() => $save($last, 'zz'));
         $this->assert_refused(fn() => $save($last, 'xx'));
+    }
+
+    /**
+     * A pattern value stored under an earlier mask, which the present one would read as another, survives every save of a
+     * form nobody touched it in: of the same instance, of a copy and of a question's new version.
+     *
+     * @dataProvider save_doors_provider
+     * @param string $component
+     * @param string $area
+     */
+    public function test_a_value_of_an_earlier_mask_survives_the_save(string $component, string $area): void {
+        global $CFG;
+        require_once($CFG->dirroot . '/course/lib.php');
+        $field = $this->area_field($component, $area, [], $this->phone_column());
+        $earlier = $this->payload(self::EARLIER);
+        $misread = $this->payload(self::MISREAD);
+
+        if ($area === 'course') {
+            $source = $target = (int)$this->getDataGenerator()->create_course()->id;
+            $this->record_value($field, $source, $earlier);
+            $loaded = (object)['id' => $source, 'fullname' => 'Another name'];
+            \core_course\customfield\course_handler::create()->instance_form_before_set_data($loaded);
+            $this->assertSame($earlier, $loaded->{self::ELEMENT});
+            $submitted = (array)$loaded;
+            $this->assertSame([], \core_course\customfield\course_handler::create()->instance_form_validation($submitted, []));
+            update_course((object)$submitted);
+            $this->assertSame('Another name', get_course($source)->fullname);
+            $unknown = (int)$this->getDataGenerator()->create_course()->id;
+            update_course((object)['id' => $unknown, self::ELEMENT => $earlier]);
+        } else if ($area === 'report') {
+            $generator = $this->getDataGenerator()->get_plugin_generator('core_reportbuilder');
+            $report = $generator->create_report(['name' => 'Source', 'source' => users::class, 'default' => 0]);
+            $this->record_value($field, (int)$report->get('id'), $earlier);
+            $target = (int)report_helper::duplicate_report($report, 'Copy', false, false)->get('id');
+            $unknown = (int)$generator->create_report(['name' => 'New', 'source' => users::class, 'default' => 0])->get('id');
+            \core_reportbuilder\customfield\report_handler::create()
+                ->instance_form_save((object)['id' => $unknown, self::ELEMENT => $earlier]);
+        } else {
+            $generator = $this->getDataGenerator()->get_plugin_generator('core_question');
+            $category = $generator->create_question_category();
+            $question = $generator->create_question('shortanswer', null, ['category' => $category->id]);
+            $this->record_value($field, (int)$question->id, $earlier);
+            $this->assertTrue($this->form_without_validation($component, $area, $earlier, (int)$question->id)->is_validated());
+            $target = (int)$generator->update_question($question, null, ['name' => 'Next'])->id;
+            $handler = \qbank_customfields\customfield\question_handler::create();
+            $handler->instance_form_save((object)['id' => $target, self::ELEMENT => $earlier]);
+            data_controller::reset_accepted_values();
+            $unknown = (int)$generator->create_question('shortanswer', null, ['category' => $category->id])->id;
+            $handler->instance_form_save((object)['id' => $unknown, self::ELEMENT => $earlier]);
+        }
+
+        $this->assertSame([$earlier, 1], $this->stored($field, $target));
+        // Control: an instance that nothing was stored for takes the text as typed now.
+        $this->assertSame([$misread, 1], $this->stored($field, $unknown));
+    }
+
+    /**
+     * A cohort's settings, saved with nothing touched in the field, keep a value of an earlier mask.
+     */
+    public function test_a_cohort_keeps_a_value_of_an_earlier_mask(): void {
+        global $CFG, $DB;
+        require_once($CFG->dirroot . '/cohort/lib.php');
+        $field = $this->area_field('core_cohort', 'cohort', [], $this->phone_column());
+        $cohort = $this->getDataGenerator()->create_cohort(['name' => 'Before']);
+        $unknown = $this->getDataGenerator()->create_cohort();
+        $earlier = $this->payload(self::EARLIER);
+        $this->record_value($field, (int)$cohort->id, $earlier);
+        $handler = \core_cohort\customfield\cohort_handler::create();
+
+        $loaded = $DB->get_record('cohort', ['id' => $cohort->id], '*', MUST_EXIST);
+        $handler->instance_form_before_set_data($loaded);
+        $this->assertSame($earlier, $loaded->{self::ELEMENT});
+        $submitted = ['name' => 'After'] + (array)$loaded;
+        $this->assertSame([], $handler->instance_form_validation($submitted, []));
+        cohort_update_cohort((object)$submitted);
+        $unknown->{self::ELEMENT} = $earlier;
+        cohort_update_cohort($unknown);
+
+        $this->assertSame('After', $DB->get_field('cohort', 'name', ['id' => $cohort->id]));
+        $this->assertSame([$earlier, 1], $this->stored($field, (int)$cohort->id));
+        // Control: a cohort that nothing was stored for takes the text as typed now.
+        $this->assertSame([$this->payload(self::MISREAD), 1], $this->stored($field, (int)$unknown->id));
+    }
+
+    /**
+     * A copied content bank item has the value its source has stored, also one of an earlier mask.
+     */
+    public function test_a_copied_content_bank_item_keeps_a_value_of_an_earlier_mask(): void {
+        global $CFG, $USER;
+
+        $field = $this->area_field('core_contentbank', 'content', [], $this->phone_column());
+        $contents = $this->getDataGenerator()->get_plugin_generator('core_contentbank')->generate_contentbank_data(
+            'contenttype_h5p',
+            2,
+            $USER->id,
+            null,
+            true,
+            $CFG->dirroot . '/h5p/tests/fixtures/filltheblanks.h5p'
+        );
+        [$source, $unknown] = array_map(static fn($content): int => (int)$content->get_id(), array_values($contents));
+        $earlier = $this->payload(self::EARLIER);
+        $this->record_value($field, $source, $earlier);
+        $_POST['sesskey'] = sesskey();
+
+        $result = copy_content::execute($source, 'Copy');
+        $this->assertSame([], $result['warnings']);
+        \core_contentbank\customfield\content_handler::create()
+            ->instance_form_save((object)['id' => $unknown, self::ELEMENT => $earlier]);
+
+        $this->assertSame([$earlier, 1], $this->stored($field, (int)$result['id']));
+        // Control: an item that nothing was stored for takes the text as typed now.
+        $this->assertSame([$this->payload(self::MISREAD), 1], $this->stored($field, $unknown));
+    }
+
+    /**
+     * A field of unique values compares the value the save would keep, not what the present mask reads in it.
+     */
+    public function test_a_value_of_an_earlier_mask_is_compared_as_it_is_stored(): void {
+        $field = $this->area_field('core_course', 'course', ['uniquevalues' => 1], $this->phone_column());
+        $holder = (int)$this->getDataGenerator()->create_course()->id;
+        $other = (int)$this->getDataGenerator()->create_course()->id;
+        $unknown = (int)$this->getDataGenerator()->create_course()->id;
+        $earlier = $this->payload(self::EARLIER);
+        $this->record_value($field, $holder, $earlier);
+        $this->record_value($field, $other, $this->payload(self::MISREAD));
+        // This field alone: the site's other course fields expect their own elements in the submission.
+        $errors = fn(int $id): array => \core_course\customfield\course_handler::create()
+            ->get_instance_fields_data([$field->get('id') => $field], $id)[$field->get('id')]
+            ->instance_form_validation(['id' => $id, self::ELEMENT => $earlier], []);
+
+        $this->assertSame([], $errors($holder));
+        // Control: typed now for a course without a value, the same text is the other course's phone.
+        $this->assertSame([self::ELEMENT => get_string('erroruniquevalues', 'core_customfield')], $errors($unknown));
+    }
+
+    /**
+     * The saves that hand back a stored value: of the instance itself, of a copy, and of a new version.
+     *
+     * @return array
+     */
+    public static function save_doors_provider(): array {
+        return [
+            'A course saved again' => ['core_course', 'course'],
+            'A report duplicated' => ['core_reportbuilder', 'report'],
+            'A question of a new version' => ['qbank_customfields', 'question'],
+        ];
     }
 }
