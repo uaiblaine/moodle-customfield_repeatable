@@ -160,8 +160,9 @@ Each branch numbers itself in its Moodle version's namespace (4.5 `20241007XX`, 
 - **The report and content bank forms never call the handler's `instance_form_validation()` or
   `instance_form_definition_after_data()`**, and core saves their fields after creating the object, with no
   transaction. So `instance_form_definition()` adds the validation as a form rule and `widget_html::accept()` hands over the
-  labels. The rule reads the instance from the submitted `id`, as the handler does: the report form is a dynamic form
-  that defines its fields for instance 0. The course area has no rule: its form validates, and the upload tool's form
+  labels. The rule decides for the instance the form defined the field for, because a form need not post an `id` (the
+  session form of mod_attendance has none). Only when that is 0 does it read the submitted `id`, and only from a form that
+  has the element: the report form is a dynamic form that defines its fields for instance 0. The course area has no rule: its form validates, and the upload tool's form
   asks for defaults, where a required field may stay empty.
 - `duplicate_report()` and `copy_content` save the object they loaded the source's values into.
   `is_copy_of_a_stored_value()` recognises it by the object's identity (a `WeakMap`), the untouched value and the source's record

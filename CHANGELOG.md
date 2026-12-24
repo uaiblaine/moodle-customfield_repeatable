@@ -24,7 +24,8 @@ the privacy and user-field shapes of that review do not apply.
   (fixed in `local_repeatable` 2026100506).
 - A custom report or a content bank item is refused before it is created when its sets do not pass the field's checks,
   with the error under the field. Core creates the object first and does not ask custom fields to validate on
-  these forms, so each refused attempt left a report or an item behind.
+  these forms, so each refused attempt left a report or an item behind. Every other form that shows the field outside
+  courses checks it too, the session form of the attendance activity among them, and keeps what its instance already has.
 - Duplicating a report and copying a content bank item keep the sets of the source also when they could not be submitted
   again (a code no longer offered, a dictionary the person cannot read, a field made required since). The copy stopped half
   way, and a content bank item was left without its file.
