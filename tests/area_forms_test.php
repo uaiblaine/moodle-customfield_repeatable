@@ -359,27 +359,39 @@ final class area_forms_test extends \advanced_testcase {
      * @param string $component
      * @param string $area
      * @param string $value The submitted value.
-     * @param int $instanceid The instance the form was opened on.
+     * @param int $instanceid The instance id the submission names.
+     * @param int $definedfor The instance the form defines its fields for; 0 as in the report's dialogue.
+     * @param bool $idelement Whether the form has an element for the id: the session form of mod_attendance has none.
      * @return \moodleform
      */
-    private function form_without_validation(string $component, string $area, string $value, int $instanceid = 0): \moodleform {
-        $form = new class (null, ['component' => $component, 'area' => $area]) extends \moodleform {
+    private function form_without_validation(
+        string $component,
+        string $area,
+        string $value,
+        int $instanceid = 0,
+        int $definedfor = 0,
+        bool $idelement = true
+    ): \moodleform {
+        $customdata = ['component' => $component, 'area' => $area, 'definedfor' => $definedfor, 'idelement' => $idelement];
+        $form = new class (null, $customdata) extends \moodleform {
             /**
-             * The area's fields for a new instance.
+             * The area's fields, after the hidden id when the form has one.
              *
              * @return void
              */
             protected function definition() {
-                $this->_form->addElement('hidden', 'id', 0);
-                $this->_form->setType('id', PARAM_INT);
+                if ($this->_customdata['idelement']) {
+                    $this->_form->addElement('hidden', 'id', 0);
+                    $this->_form->setType('id', PARAM_INT);
+                }
                 \core_customfield\handler::get_handler($this->_customdata['component'], $this->_customdata['area'])
-                    ->instance_form_definition($this->_form, 0);
+                    ->instance_form_definition($this->_form, $this->_customdata['definedfor']);
             }
         };
         // The class is anonymous: the name its submission marker carries is what moodleform makes of it.
         $marker = preg_replace('/[^a-z0-9_]/i', '_', get_class($form));
-        $form::mock_submit(['id' => $instanceid, self::ELEMENT => $value], [], 'post', $marker);
-        return new $form(null, ['component' => $component, 'area' => $area]);
+        $form::mock_submit(($instanceid ? ['id' => $instanceid] : []) + [self::ELEMENT => $value], [], 'post', $marker);
+        return new $form(null, $customdata);
     }
 
     /**
@@ -392,6 +404,62 @@ final class area_forms_test extends \advanced_testcase {
 
         $this->area_field('core_course', 'course', ['required' => 1]);
         $this->assertTrue($this->form_without_validation('core_course', 'course', '{}')->is_validated());
+    }
+
+    /**
+     * A form defined for an instance decides with what that instance has, though it posts no id.
+     */
+    public function test_a_form_that_posts_no_id_knows_its_instance(): void {
+        $field = $this->area_field('qbank_customfields', 'question', [], $this->dictionary_column());
+        $generator = $this->getDataGenerator()->get_plugin_generator('core_question');
+        $category = $generator->create_question_category();
+        $holder = (int)$generator->create_question('shortanswer', null, ['category' => $category->id])->id;
+        $other = (int)$generator->create_question('shortanswer', null, ['category' => $category->id])->id;
+        $this->record_value($field, $holder, $this->payload('xx'));
+        $accepts = fn(int $definedfor, string $tag, int $posted = 0): bool => $this->form_without_validation(
+            'qbank_customfields',
+            'question',
+            $this->payload($tag),
+            $posted,
+            $definedfor,
+            false
+        )->is_validated();
+
+        $this->assertTrue($accepts($holder, 'xx'));
+        $this->assertFalse($accepts($holder, 'zz'));
+        $this->assertFalse($accepts($other, 'xx'));
+
+        // An id somebody adds to the request is not the form's: neither beside the instance it was defined for nor alone.
+        $this->assertFalse($accepts($other, 'xx', $holder));
+        $this->assertTrue($accepts($holder, 'xx', $other));
+        $this->assertFalse($accepts(0, 'xx', $holder));
+        // Control: the same submission to a form that has the element, as the report's dialogue.
+        $form = $this->form_without_validation('qbank_customfields', 'question', $this->payload('xx'), $holder);
+        $this->assertTrue($form->is_validated());
+    }
+
+    /**
+     * A field of unique values does not find the instance's own value taken when the form posts no id.
+     */
+    public function test_a_form_that_posts_no_id_keeps_its_unique_value(): void {
+        $field = $this->area_field('qbank_customfields', 'question', ['uniquevalues' => 1]);
+        $generator = $this->getDataGenerator()->get_plugin_generator('core_question');
+        $category = $generator->create_question_category();
+        $first = (int)$generator->create_question('shortanswer', null, ['category' => $category->id])->id;
+        $second = (int)$generator->create_question('shortanswer', null, ['category' => $category->id])->id;
+        $this->record_value($field, $first, $this->payload('a'));
+        $this->record_value($field, $second, $this->payload('b'));
+        $accepts = fn(string $tag): bool => $this->form_without_validation(
+            'qbank_customfields',
+            'question',
+            $this->payload($tag),
+            0,
+            $first,
+            false
+        )->is_validated();
+
+        $this->assertTrue($accepts('a'));
+        $this->assertFalse($accepts('b'));
     }
 
     /**

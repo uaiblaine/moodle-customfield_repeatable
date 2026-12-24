@@ -110,21 +110,27 @@ class data_controller extends \core_customfield\data_controller {
         );
         $mform->setType($elementname, PARAM_RAW_TRIMMED);
         if ($this->get_field()->get_category()->get_original_component() !== 'core_course') {
-            $mform->addFormRule(fn(array $data): array|bool => $this->form_rule_errors($data) ?: true);
+            $mform->addFormRule(fn(array $data): array|bool => $this->form_rule_errors(
+                $data,
+                $mform->elementExists('id')
+            ) ?: true);
         }
     }
 
     /**
      * The errors of a submitted form, decided as the area handler's own validation decides them.
      *
-     * The instance is the one the submission names: a dynamic form (the report's) defines its fields before it knows the
-     * instance, so this controller may hold none, and a value the instance already has would be refused. The id only
-     * picks the stored payload to compare with; the save decides again with the instance it writes.
+     * The instance is the one the form defined this field for: not every form posts its id (the session form of
+     * mod_attendance has no such element), and without it a value the instance already has would be refused. A dynamic
+     * form (the report's) defines its fields before it knows the instance, for 0: there the submission names it, and only
+     * through an element of the form, because a new instance is saved with the value accepted here
+     * ({@see self::is_accepted_by_the_form()}).
      *
      * @param array $data The submitted form data.
+     * @param bool $formhasid Whether the form has an 'id' element.
      * @return array Errors by element name.
      */
-    private function form_rule_errors(array $data): array {
+    private function form_rule_errors(array $data, bool $formhasid): array {
         $field = $this->get_field();
         $category = $field->get_category();
         $handler = \core_customfield\handler::get_handler(
@@ -133,7 +139,10 @@ class data_controller extends \core_customfield\data_controller {
             (int)$category->get_original_itemid()
         );
         $fieldid = (int)$field->get('id');
-        $instanceid = is_scalar($data['id'] ?? null) ? (int)$data['id'] : 0;
+        $instanceid = (int)$this->get('instanceid');
+        if ($instanceid === 0 && $formhasid && is_scalar($data['id'] ?? null)) {
+            $instanceid = (int)$data['id'];
+        }
         $errors = $handler->get_instance_fields_data([$fieldid => $field], $instanceid)[$fieldid]
             ->instance_form_validation($data, []);
         $value = $data[$this->get_form_element_name()] ?? null;

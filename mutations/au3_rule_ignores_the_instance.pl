@@ -1,2 +1,2 @@
-# Decide the rule as for a new instance.
-s/\$instanceid = is_scalar\(\$data\[\x27id\x27\] \?\? null\) \? \(int\)\$data\[\x27id\x27\] : 0;/\$instanceid = 0;/;
+# Decide the rule of a form defined for no instance as for a new one, whatever id it posts.
+s/\$instanceid = \(int\)\$data\[\x27id\x27\];/\$instanceid = 0;/;
