@@ -112,7 +112,9 @@ class data_controller extends \core_customfield\data_controller {
             $elementname,
             '',
             '',
-            false
+            false,
+            // The id core would make, but without the suffix a dialogue adds: widget_ids() has to name the error region.
+            ['id' => 'id_' . $elementname]
         );
         $mform->setType($elementname, PARAM_RAW_TRIMMED);
         $component = $this->get_field()->get_category()->get_original_component();

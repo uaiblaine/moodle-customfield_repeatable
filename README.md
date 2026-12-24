@@ -64,7 +64,8 @@ dictionary.
 Changing a masked column's mask or storage does not rewrite the stored values. The next time an instance is
 saved its values take the new mask and storage, except one that would become another value: when the new
 mask separates its letters and digits in other places, or adds a digit of its own, the value stays, and is
-shown, as stored. A duplicated report, a copied content bank item and a question's new version keep it too.
+shown, as stored. A value stored as letters and digits alone, as "raw" stores it, takes any mask, with the characters
+the mask adds. A duplicated report, a copied content bank item and a question's new version keep it too.
 
 ### Where the values show
 
