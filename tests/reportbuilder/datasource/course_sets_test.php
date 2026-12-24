@@ -274,7 +274,7 @@ final class course_sets_test extends sets_report_testcase {
         /** @var \local_dictionaries_generator $dictionaries */
         $dictionaries = $this->getDataGenerator()->get_plugin_generator('local_dictionaries');
         $dictionaries->create_domain(['shortname' => 'roles', 'name' => 'Roles']);
-        $dictionaries->create_item(['domain' => 'roles', 'code' => '7', 'label' => '<script>alert(1)</script>']);
+        $dictionaries->create_item(['domain' => 'roles', 'code' => '7', 'label' => 'A & B <script>alert(1)</script>']);
 
         $this->area_field('core_course', 'course', 'contacts', [
             ['key' => 'name', 'label' => 'Name', 'title' => true],
@@ -294,13 +294,13 @@ final class course_sets_test extends sets_report_testcase {
         $this->assertSame([[
             'C1',
             '&lt;script&gt;alert(2)&lt;/script&gt;',
-            '&lt;script&gt;alert(1)&lt;/script&gt;',
+            'A &amp; B alert(1)',
             '7',
         ]], $this->rows_of($report, ['C1']));
 
         manager::reset_caches();
         $filter = manager::get_report_from_persistent($report)->get_filter('repeatable_contacts:role_name');
-        $this->assertSame(['7' => '&lt;script&gt;alert(1)&lt;/script&gt;'], $filter->get_options());
+        $this->assertSame(['7' => 'A &amp; B alert(1)'], $filter->get_options());
     }
 
     /**
@@ -436,5 +436,40 @@ final class course_sets_test extends sets_report_testcase {
             get_string('entitygroupingsetnamed', 'customfield_repeatable', $plain),
             $groupinstance->get_entity_title('repeatable_grouping_plans')->out()
         );
+    }
+
+    /**
+     * An any-code column names its codes only for a user who may read the dictionary, in the column and the filter options.
+     */
+    public function test_an_any_code_column_names_only_what_the_user_may_read(): void {
+        if (!\local_repeatable\local\bridge\dictionaries::lookup_available()) {
+            $this->markTestSkipped('local_dictionaries with api::lookup() is not installed.');
+        }
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        repeatable_set::reset_label_memo();
+
+        /** @var \local_dictionaries_generator $dictionaries */
+        $dictionaries = $this->getDataGenerator()->get_plugin_generator('local_dictionaries');
+        $dictionaries->create_domain(['shortname' => 'secrets', 'visibility' => 0]);
+        $dictionaries->create_item(['domain' => 'secrets', 'code' => 'X1', 'label' => 'Secretville']);
+        $this->area_field('core_course', 'course', 'places', [
+            ['key' => 'place', 'label' => 'Place', 'mode' => 'dictionary_open', 'domain' => 'secrets', 'title' => true],
+        ]);
+        $course = $this->getDataGenerator()->create_course(['fullname' => 'C1']);
+        $this->save_sets('core_course', 'course', (int)$course->id, 'places', [['place' => 'X1']]);
+        $report = $this->sets_report(course_sets::class, ['course:fullname', 'repeatable_places:place_name']);
+        $shown = function () use ($report): array {
+            manager::reset_caches();
+            $filter = manager::get_report_from_persistent($report)->get_filter('repeatable_places:place_name');
+            return [$this->rows_of($report, ['C1']), $filter->get_options()];
+        };
+
+        $reader = [[['C1', 'Secretville']], ['X1' => 'Secretville']];
+        $this->assertSame($reader, $shown());
+        $this->setUser($this->getDataGenerator()->create_user());
+        $this->assertSame([[['C1', 'X1']], ['X1' => 'X1']], $shown());
+        $this->setAdminUser();
+        $this->assertSame($reader, $shown());
     }
 }

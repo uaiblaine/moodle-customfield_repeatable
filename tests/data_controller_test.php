@@ -310,6 +310,12 @@ final class data_controller_test extends \advanced_testcase {
 
         $course = $this->getDataGenerator()->create_course();
         $this->save((int)$course->id, $this->payload([['name' => 'Ana <b>', 'role' => 'Tutor']]));
+        $required = $this->generator()->create_field(['Title'], [
+            'shortname' => 'needed',
+            'name' => 'Needed',
+            'categoryid' => $this->field->get('categoryid'),
+            'configdata' => ['required' => 1],
+        ]);
 
         $form = new class (null, ['courseid' => (int)$course->id]) extends \moodleform {
             /**
@@ -346,5 +352,14 @@ final class data_controller_test extends \advanced_testcase {
         $this->assertStringContainsString('id="id_' . $this->elementname . '"', $input[0]);
         $this->assertStringContainsString(s('{"@@ID#1":{"name":"Ana <b>","role":"Tutor","city":"","notes":""}}'), $input[0]);
         $this->assertStringContainsString('aria-describedby="fgroup_id_error_' . $this->elementname . '"', $html);
+        // A required field's name carries the mark; an optional one's does not.
+        $name = function (field_controller $field) use ($html, $course): string {
+            $id = 'customfield-repeatable-' . $field->get('id') . '-' . $course->id . '-label';
+            $this->assertSame(1, preg_match('~<label id="' . $id . '"[^>]*>(.*?)</label>~s', $html, $label));
+            return trim($label[1]);
+        };
+        $this->assertSame('Repeatable test', $name($this->field));
+        $this->assertStringStartsWith('Needed<', $name($required));
+        $this->assertStringContainsString('title="' . get_string('required') . '"', $name($required));
     }
 }

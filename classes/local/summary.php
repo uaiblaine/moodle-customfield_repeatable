@@ -16,6 +16,7 @@
 
 namespace customfield_repeatable\local;
 
+use local_repeatable\local\bridge\dictionaries;
 use local_repeatable\local\bridge\pattern;
 use local_repeatable\local\payload;
 use local_repeatable\local\schema;
@@ -27,15 +28,18 @@ use local_repeatable\local\schema;
  * Core prints export_value() unescaped in course listings (core_customfield/field_data), in its
  * Report Builder column and in web services, so every value is escaped here and nothing is run
  * through format_text(): the payload is JSON typed by the instance's editors, never markup.
- * Dictionary codes show their label and pattern values their mask, as the engine's renderer
- * shows them ({@see \local_repeatable\output\sets_renderer}).
+ * Dictionary codes show their label, when the viewer may be shown it, and pattern values their mask, as the
+ * engine's renderer shows them ({@see \local_repeatable\output\sets_renderer}).
  *
  * @package    customfield_repeatable
  * @copyright  2026 Anderson Blaine
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class summary {
-    /** @var array Label of each resolved code, keyed "<domain>\n<code>"; null when it has none. */
+    /**
+     * @var array Label of each resolved code as stored, keyed "<domain>\n<code>"; null when it has none. Neither the
+     *            viewer's right to it nor their language is in it: cron exports for several users in one process.
+     */
     private static array $labels = [];
 
     /**
@@ -43,14 +47,20 @@ final class summary {
      *
      * @param schema $schema The field's column schema.
      * @param string $rawpayload The stored payload.
+     * @param callable $canread fn(string $domain): bool, whether the VIEWER may read a dictionary.
      * @return string|null Lines joined by <br>, every value escaped; null when the payload holds no set.
      */
-    public static function html(schema $schema, string $rawpayload): ?string {
+    public static function html(schema $schema, string $rawpayload, callable $canread): ?string {
         $sets = payload::normalise($rawpayload, $schema);
         if (empty($sets)) {
             return null;
         }
-        self::prefetch_labels($schema, $sets);
+        $named = array_filter(
+            $schema->domain_map(),
+            static fn(string $key): bool => $schema->may_show_name($key, $canread),
+            ARRAY_FILTER_USE_KEY
+        );
+        self::prefetch_labels($named, $sets);
 
         $titlekey = $schema->title_key() ?? ($schema->keys()[0] ?? '');
         $sublinekeys = array_values(array_diff($schema->subline_keys(), [$titlekey]));
@@ -59,10 +69,10 @@ final class summary {
         $setnumber = 0;
         foreach ($sets as $set) {
             $setnumber++;
-            $title = self::shown($schema, $titlekey, (string)($set[$titlekey] ?? ''));
+            $title = self::shown($schema, $named, $titlekey, (string)($set[$titlekey] ?? ''));
             $sublines = [];
             foreach ($sublinekeys as $key) {
-                $value = self::shown($schema, $key, (string)($set[$key] ?? ''));
+                $value = self::shown($schema, $named, $key, (string)($set[$key] ?? ''));
                 if ($value !== '') {
                     $sublines[] = s($value);
                 }
@@ -96,11 +106,12 @@ final class summary {
      * One value as it is shown, as plain text: a code's label, a pattern value with its mask.
      *
      * @param schema $schema
+     * @param string[] $named Key => domain of the dictionary columns whose names the viewer may be shown.
      * @param string $key Column key.
      * @param string $value Stored value.
      * @return string Trimmed plain text; '' for a blank value.
      */
-    private static function shown(schema $schema, string $key, string $value): string {
+    private static function shown(schema $schema, array $named, string $key, string $value): string {
         $value = trim($value);
         if ($value === '' || $key === '') {
             return '';
@@ -109,12 +120,10 @@ final class summary {
         if ($patternconfig !== null) {
             return trim(pattern::format($patternconfig, $value));
         }
-        $domain = $schema->domain_map()[$key] ?? null;
-        if ($domain === null) {
+        if (!isset($named[$key])) {
             return $value;
         }
-        $label = self::$labels[$domain . "\n" . $value] ?? null;
-        return $label === null ? $value : trim($label);
+        return trim(dictionaries::shown_label(self::$labels[$named[$key] . "\n" . $value] ?? null) ?? $value);
     }
 
     /**
@@ -124,18 +133,17 @@ final class summary {
      * query per new code instead of one per row. The companion's resolver is a soft dependency: without
      * it codes show as stored.
      *
-     * @param schema $schema
+     * @param string[] $named Key => domain of the dictionary columns whose names the viewer may be shown.
      * @param array $sets Normalised sets.
      * @return void
      */
-    private static function prefetch_labels(schema $schema, array $sets): void {
+    private static function prefetch_labels(array $named, array $sets): void {
         if (!class_exists('\local_dictionaries\resolver')) {
             return;
         }
-        $domains = $schema->domain_map();
         $codes = [];
         foreach ($sets as $set) {
-            foreach ($domains as $key => $domain) {
+            foreach ($named as $key => $domain) {
                 $code = trim((string)($set[$key] ?? ''));
                 if ($code !== '' && !array_key_exists($domain . "\n" . $code, self::$labels)) {
                     $codes[$domain][$code] = $code;

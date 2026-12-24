@@ -51,17 +51,22 @@ class widget_html extends \HTML_QuickForm_html {
     /** @var array The ids the widget's module needs ('wrapperid', 'hiddenid'). */
     private array $ids;
 
+    /** @var \Closure fn(): void, what the field still has to do on the form before it is printed. */
+    private \Closure $prepare;
+
     /**
      * Constructor.
      *
      * @param string $html The widget's HTML ({@see widget::render()}).
      * @param widget $widget The engine widget that rendered it.
      * @param array $ids The ids handed to {@see widget::render()}.
+     * @param \Closure $prepare fn(): void, run when the form is printed, before the hidden input that follows this element.
      */
-    public function __construct(string $html, widget $widget, array $ids) {
+    public function __construct(string $html, widget $widget, array $ids, \Closure $prepare) {
         parent::__construct($html);
         $this->widget = $widget;
         $this->ids = $ids;
+        $this->prepare = $prepare;
     }
 
     /**
@@ -77,6 +82,7 @@ class widget_html extends \HTML_QuickForm_html {
      * @return void
      */
     public function accept(&$renderer, $required = false, $error = null) {
+        ($this->prepare)();
         $this->widget->init_js($this->ids, false);
         parent::accept($renderer, $required, $error);
     }
